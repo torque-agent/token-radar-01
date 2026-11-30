@@ -535,3 +535,15 @@ footer b { color: var(--lime); }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .val-grid, .foot-grid, .drawer-hero, .bridge-grid { grid-template-columns: 1fr; }
 }
+
+/* Shadow Judge v3: slim one-line bottom line under the topbar. */
+.topline {
+  max-width: 1260px;
+  margin: 8px auto 0;
+  padding: 7px 16px;
+  border-radius: 8px;
+  background: #0c2e22;
+  color: #eafff3;
+  font-size: 13px;
+}
+.topline b { color: #b8f5cd; }

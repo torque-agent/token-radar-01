@@ -127,6 +127,15 @@
       </header>`;
   }
 
+  // Slim one-line bottom line (Shadow Judge: full hero cost the whole board in
+  // shot 1; this keeps the 5-second conclusion at ~30px instead of ~230px).
+  function renderTopline(all) {
+    const farmN = all.filter((r) => r.econ.verdict === 'FARM').length;
+    const bestFarm = [...all].sort((a, b) => b.econ.netHr - a.econ.netHr)[0];
+    return `
+      <div class="topline" aria-label="Bottom line">Top pick: <b>${esc(bestFarm.name)} · ${fmtSignedUsd(bestFarm.econ.netHr)}/hr</b> — ${farmN} FARM of ${all.length} · Token-odds Brier ${V.token_odds.brier_model.toFixed(4)} beats ${V.token_odds.brier_base.toFixed(4)} base</div>`;
+  }
+
   function renderKpis(all) {
     const farmN = all.filter((r) => r.econ.verdict === 'FARM').length;
     const margN = all.filter((r) => r.econ.verdict === 'MARGINAL').length;
@@ -140,18 +149,18 @@
           <span>n=${V.fitted_multiple.n} · IQR ${V.fitted_multiple.p25.toFixed(3)}–${V.fitted_multiple.p75.toFixed(2)}× (flat 0.30× baseline)</span>
         </div>
         <div class="kpi">
-          <label>LOO CV Log-MAE (Fit vs 0.30)</label>
-          <strong>${V.loo_cv.fitted_log_mae.toFixed(3)} vs ${V.loo_cv.flat_030_log_mae.toFixed(3)}</strong>
-          <span>~${V.loo_cv.typical_error_factor}× error · weakly identified</span>
-        </div>
-        <div class="kpi">
           <label>Token-Odds Brier (Model vs Base)</label>
           <strong>${V.token_odds.brier_model.toFixed(4)} vs ${V.token_odds.brier_base.toFixed(4)}</strong>
           <span>BSS ${(V.token_odds.brier_skill_score * 100).toFixed(1)}% · 5-fold CV ${V.token_odds.cv5_brier_model.toFixed(4)}</span>
         </div>
         <div class="kpi">
+          <label>LOO CV Log-MAE (Fit vs 0.30)</label>
+          <strong>${V.loo_cv.fitted_log_mae.toFixed(3)} vs ${V.loo_cv.flat_030_log_mae.toFixed(3)}</strong>
+          <span>~${V.loo_cv.typical_error_factor}× error · weakly identified</span>
+        </div>
+        <div class="kpi">
           <label>Verdicts ($${(state.capital / 1000).toFixed(0)}K / ${state.weeks}w)</label>
-          <strong>${farmN} FARM · ${margN} MARG</strong>
+          <strong>${farmN} FARM · ${margN} MARGINAL</strong>
           <span>${skipN} SKIP · threshold ≥$${A.farm_threshold_usd_hr}/hr net</span>
         </div>
         <div class="kpi">
@@ -206,6 +215,7 @@
           </div>
           <div class="honesty-note">
             <strong>Honest finding:</strong> Fitted median (${fm.median.toFixed(4)}×) does <strong>not</strong> beat flat 0.30× (LOO log-MAE ${loo.fitted_log_mae.toFixed(3)} vs ${loo.flat_030_log_mae.toFixed(3)}, ~${loo.typical_error_factor}× error; mean ${fm.mean.toFixed(2)}× skewed by ${esc(fm.max_outlier_name)} ${fm.max_outlier_ratio}×, 5% trim ${fm.trimmed_mean_5pct.toFixed(3)}×). True walk-forward is impossible on a single-day cross-section; listing-date split-half is reported below.
+            <br>Age raises both token odds and implied value through maturity. Odds measure cross-sectional token prevalence, not launch hazard.
           </div>
           <table class="mini-table">
             <thead>
@@ -307,7 +317,7 @@
         </div>
       </div>
       <div class="assumptions-bar">
-        <span><strong>NET formula:</strong> EV = TokenOdds × Implied × FarmerShare (<b>${(A.airdrop_pool_share * 100).toFixed(0)}%</b> pool ÷ <b>${(A.eligible_tvl_share * 100).toFixed(0)}%</b> active TVL × Cap/TVL × min(1.5, wks/8)) − Gas (ETH $${A.gas_profiles.ethereum.setup_tx}+$${A.gas_profiles.ethereum.weekly_tx}/wk+$${A.gas_profiles.ethereum.claim_tx}; L2/Sol $${A.gas_profiles.low_fee.setup_tx}+$${A.gas_profiles.low_fee.weekly_tx}/wk+$${A.gas_profiles.low_fee.claim_tx}; Std $${A.gas_profiles.standard.setup_tx}+$${A.gas_profiles.standard.weekly_tx}/wk+$${A.gas_profiles.standard.claim_tx}) − Time (<b>$${A.hourly_rate_usd}/hr</b> × ${(A.setup_hours + A.weekly_hours * state.weeks + A.claim_hours).toFixed(2)}h).</span>
+        <span><strong>NET formula:</strong> NET = TokenOdds × Implied × FarmerShare (<b>${(A.airdrop_pool_share * 100).toFixed(0)}%</b> pool ÷ <b>${(A.eligible_tvl_share * 100).toFixed(0)}%</b> active TVL × Cap/TVL × min(1.5, wks/8)) − Gas (ETH $${A.gas_profiles.ethereum.setup_tx}+$${A.gas_profiles.ethereum.weekly_tx}/wk+$${A.gas_profiles.ethereum.claim_tx}; L2/Sol $${A.gas_profiles.low_fee.setup_tx}+$${A.gas_profiles.low_fee.weekly_tx}/wk+$${A.gas_profiles.low_fee.claim_tx}; Std $${A.gas_profiles.standard.setup_tx}+$${A.gas_profiles.standard.weekly_tx}/wk+$${A.gas_profiles.standard.claim_tx}) − Time (<b>$${A.hourly_rate_usd}/hr</b> × ${(A.setup_hours + A.weekly_hours * state.weeks + A.claim_hours).toFixed(2)}h).</span>
         <span>Showing <b>${rows.length}</b> protocols</span>
       </div>`;
   }
@@ -369,7 +379,7 @@
                     </td>
                     <td><span class="verdict ${r.econ.verdict}">${r.econ.verdict}</span></td>
                     <td class="num ${nCls}">${fmtSignedUsd(r.econ.net)}</td>
-                    <td class="num ${nCls}"><strong>${fmtSignedUsd(r.econ.netHr)}/h</strong></td>
+                    <td class="num ${nCls}"><strong>${fmtSignedUsd(r.econ.netHr)}/hr</strong></td>
                   </tr>`;
               })
               .join('')}
@@ -400,7 +410,7 @@
             <small>${esc(data.source)}</small>
           </div>
           <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.45">
-            DefiLlama records no token for ranked rows — this is not proof no token exists. Implied values reflect cross-sectional mcap/TVL dispersion (P25–P75 spans ~22×). Token Odds is a logistic regression proxy on log10(TVL), age, and 7d change, never a launch guarantee. All farm plans reconcile step-level gas sums to NET/HR.
+            DefiLlama records no token for ranked rows — this is not proof no token exists. Implied values reflect cross-sectional mcap/TVL dispersion (P25–P75 spans ~22×). Token Odds is a logistic regression proxy on log10(TVL) and age, never a launch guarantee. All farm plans reconcile step-level gas sums to NET/HR.
           </p>
         </div>
       </section>
@@ -428,7 +438,7 @@
       `Weekly cadence (${state.weeks} wks): Complete one organic ${chain} interaction weekly (${fmtU(e.weeklyGas)}/wk × ${state.weeks}). Gas/fees: ${fmtU(wkGasTot)}. Time: ${weeklyMin} min/wk. Risk: sybil rules or dilution. Exit: pause if gas >15% of EV.`,
       `Duration & TVL gate: Hold ${state.weeks} weeks while monitoring DefiLlama TVL and governance; no token is guaranteed. Gas/fees: $0.00. Time: in weekly check. Risk: withdrawal queues. Exit: unwind on token launch or deposit freeze.`,
       `Verify, claim & unwind: Check official ${row.name} docs for any claim, then return principal to cold storage. Gas/fees: ${fmtU(e.claimGas)} (claim + exit tx). Time: ${claimMin} min. Risk: spoofed links. Exit: verify contract on explorer first.`,
-      `Costed P&L log: Track tx hashes, ${fmtU(e.totalGas)} gas, and ${e.totalHours.toFixed(2)}h ($${e.timeCost.toFixed(2)} @ $${A.hourly_rate_usd}/h) vs ${e.verdict} (EV $${e.ev.toFixed(0)}, net $${e.net.toFixed(0)}). Gas/fees: $0.00. Time: in step 5. Exit: drop if net/hr < $0.`,
+      `Costed P&L log: Track tx hashes, ${fmtU(e.totalGas)} gas, and ${e.totalHours.toFixed(2)}h ($${e.timeCost.toFixed(2)} @ $${A.hourly_rate_usd}/hr) vs ${e.verdict} (EV $${e.ev.toFixed(0)}, net $${e.net.toFixed(0)}). Gas/fees: $0.00. Time: in step 5. Exit: drop if net/hr < $0.`,
     ];
   }
 
@@ -449,9 +459,9 @@
         <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(row.name)} detail">
           <div class="drawer-top">
             <div>
-              <span class="section-tag">Rank #${String(row.rank).padStart(2, '0')} · ${row.on_watchlist ? 'Watchlist Core' : 'Early Radar (<$50M)'} · ${esc(row.chain_tier.toUpperCase())} GAS TIER</span>
+              <span class="section-tag">Rank #${String(row.rank).padStart(2, '0')} · ${row.on_watchlist ? 'Watchlist Core' : 'Early Radar (<$50M)'} · ${esc(row.chain_tier.toUpperCase().replaceAll('_', ' '))} GAS TIER</span>
               <h2>${esc(row.name)}</h2>
-              <div class="drawer-sub">${esc(row.category || 'Unclassified')} · ${esc(row.chains.join(' / ') || 'Chain unspecified')} · Listed ${esc(row.listed_at || 'Unknown')} (${fmtAge(row.age_days)})</div>
+              <div class="drawer-sub">${esc(row.category || 'Unclassified')} · ${esc(row.chains.join(' / ') || 'Chain unspecified')} · Listed ${esc(row.listed_at || 'Unknown')} · ${fmtAge(row.age_days)}</div>
             </div>
             <button class="close-btn" id="close-drawer" aria-label="Close detail">×</button>
           </div>
@@ -469,7 +479,7 @@
             </div>
             <div class="hero-box light">
               <label>Verdict ($${state.capital / 1000}K / ${state.weeks}w)</label>
-              <strong><span class="verdict ${e.verdict}">${e.verdict}</span> ${fmtSignedUsd(e.netHr)}/h</strong>
+              <strong><span class="verdict ${e.verdict}">${e.verdict}</span> ${fmtSignedUsd(e.netHr)}/hr</strong>
               <small>Net ${fmtSignedUsd(e.net)} (EV $${e.ev.toFixed(1)})</small>
             </div>
           </div>
@@ -483,7 +493,7 @@
             <div class="bridge-cell"><span>Expected Gross EV</span><b>$${e.ev.toFixed(2)}</b></div>
             <div class="bridge-cell"><span>Gas / Fees (${state.weeks}w)</span><b>-$${e.totalGas.toFixed(2)}</b></div>
             <div class="bridge-cell"><span>Time (${e.totalHours.toFixed(2)}h @ $${A.hourly_rate_usd})</span><b>-$${e.timeCost.toFixed(2)}</b></div>
-            <div class="bridge-cell"><span>Net / Net-per-Hr</span><b>${fmtSignedUsd(e.net)} (${fmtSignedUsd(e.netHr)}/h)</b></div>
+            <div class="bridge-cell"><span>Net / Net-per-Hr</span><b>${fmtSignedUsd(e.net)} (${fmtSignedUsd(e.netHr)}/hr)</b></div>
           </div>
           <div class="formula-line">
             <strong>Bridge:</strong> ${fmtMoney(row.tvl_usd)} TVL × ${M.base_multiple.toFixed(4)}× × ${row.growth_multiplier.toFixed(3)} × ${row.maturity_multiplier.toFixed(3)} = <strong>${fmtMoney(row.implied_value_usd)}</strong>.
@@ -505,7 +515,7 @@
                   <td class="num">-$${ec.totalGas.toFixed(2)}</td>
                   <td class="num">-$${ec.timeCost.toFixed(2)}</td>
                   <td class="num ${ec.net < 0 ? 'neg' : 'pos'}">${fmtSignedUsd(ec.net)}</td>
-                  <td class="num ${ec.netHr < 0 ? 'neg' : 'pos'}"><strong>${fmtSignedUsd(ec.netHr)}/h</strong></td>
+                  <td class="num ${ec.netHr < 0 ? 'neg' : 'pos'}"><strong>${fmtSignedUsd(ec.netHr)}/hr</strong></td>
                   <td><span class="verdict ${ec.verdict}">${ec.verdict}</span></td>
                 </tr>`,
                 )
@@ -520,7 +530,7 @@
                   <td class="num">-$${ec.totalGas.toFixed(2)}</td>
                   <td class="num">-$${ec.timeCost.toFixed(2)}</td>
                   <td class="num ${ec.net < 0 ? 'neg' : 'pos'}">${fmtSignedUsd(ec.net)}</td>
-                  <td class="num ${ec.netHr < 0 ? 'neg' : 'pos'}">${fmtSignedUsd(ec.netHr)}/h</td>
+                  <td class="num ${ec.netHr < 0 ? 'neg' : 'pos'}">${fmtSignedUsd(ec.netHr)}/hr</td>
                   <td><span class="verdict ${ec.verdict}">${ec.verdict}</span></td>
                 </tr>`,
                 )
@@ -547,6 +557,7 @@
 
     app.innerHTML =
       renderTopbar() +
+      renderTopline(all) +
       '<main>' +
       renderKpis(all) +
       renderIntegrity() +

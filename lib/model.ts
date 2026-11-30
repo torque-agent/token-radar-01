@@ -485,73 +485,69 @@ interface LogisticFit {
   ys: number[];
 }
 
-/** IRLS logistic regression predicting has-token (1) vs pre-token (0) from log10(TVL), age_years, clamped growth. */
+/** IRLS logistic regression predicting has-token (1) vs pre-token (0) from log10(TVL), and age_years. */
 export function fitTokenOddsLogistic(protocols: SnapshotProtocol[], asOf: string): LogisticFit {
   const raw = protocols.map((p) => ({
     y: isPreToken(p) ? 0 : 1,
     logTvl: Math.log10(Math.max(1, p.tvl_usd)),
     ageYrs: (ageDays(asOf, p.listed_at) ?? 365) / 365,
-    growth: Math.min(120, Math.max(-60, finite(p.change_7d, 0))) / 100,
   }));
   const n = raw.length;
   const meanOf = (fn: (r: typeof raw[number]) => number) => raw.reduce((s, r) => s + fn(r), 0) / n;
   const mTvl = meanOf((r) => r.logTvl);
   const mAge = meanOf((r) => r.ageYrs);
-  const mGro = meanOf((r) => r.growth);
   const stdOf = (fn: (r: typeof raw[number]) => number, m: number) =>
     Math.sqrt(raw.reduce((s, r) => s + (fn(r) - m) ** 2, 0) / n) || 1;
   const sTvl = stdOf((r) => r.logTvl, mTvl);
   const sAge = stdOf((r) => r.ageYrs, mAge);
-  const sGro = stdOf((r) => r.growth, mGro);
 
-  const X = raw.map((r) => [1, (r.logTvl - mTvl) / sTvl, (r.ageYrs - mAge) / sAge, (r.growth - mGro) / sGro]);
+  const X = raw.map((r) => [1, (r.logTvl - mTvl) / sTvl, (r.ageYrs - mAge) / sAge]);
   const ys = raw.map((r) => r.y);
-  const w = [0, 0, 0, 0];
+  const w = [0, 0, 0];
   const lambda = 1e-4;
 
   for (let iter = 0; iter < 30; iter++) {
-    const H = Array.from({ length: 4 }, () => new Array<number>(4).fill(0));
-    const g = new Array<number>(4).fill(0);
+    const H = Array.from({ length: w.length }, () => new Array<number>(w.length).fill(0));
+    const g = new Array<number>(w.length).fill(0);
     for (let i = 0; i < n; i++) {
       const xi = X[i]!;
-      const z = xi[0]! * w[0]! + xi[1]! * w[1]! + xi[2]! * w[2]! + xi[3]! * w[3]!;
+      const z = xi[0]! * w[0]! + xi[1]! * w[1]! + xi[2]! * w[2]!;
       const pi = sigmoid(z);
       const wi = pi * (1 - pi);
       const err = ys[i]! - pi;
-      for (let a = 0; a < 4; a++) {
+      for (let a = 0; a < w.length; a++) {
         g[a]! += xi[a]! * err;
-        for (let b = 0; b < 4; b++) H[a]![b]! += xi[a]! * xi[b]! * wi;
+        for (let b = 0; b < w.length; b++) H[a]![b]! += xi[a]! * xi[b]! * wi;
       }
     }
-    for (let a = 1; a < 4; a++) {
+    for (let a = 1; a < w.length; a++) {
       H[a]![a]! += lambda;
       g[a]! -= lambda * w[a]!;
     }
     const step = solveLinear(H, g);
     if (!step) break;
     let maxStep = 0;
-    for (let a = 0; a < 4; a++) {
+    for (let a = 0; a < w.length; a++) {
       w[a]! += step[a]!;
       maxStep = Math.max(maxStep, Math.abs(step[a]!));
     }
     if (maxStep < 1e-9) break;
   }
 
-  const probs = X.map((xi) => sigmoid(xi[0]! * w[0]! + xi[1]! * w[1]! + xi[2]! * w[2]! + xi[3]! * w[3]!));
+  const probs = X.map((xi) => sigmoid(xi[0]! * w[0]! + xi[1]! * w[1]! + xi[2]! * w[2]!));
   const baseRate = ys.reduce((s, v) => s + v, 0) / n;
   const brierModel = ys.reduce((s, yi, i) => s + (yi - probs[i]!) ** 2, 0) / n;
   const brierBase = ys.reduce((s, yi) => s + (yi - baseRate) ** 2, 0) / n;
 
   const bTvl = w[1]! / sTvl;
   const bAge = w[2]! / sAge;
-  const bGro = w[3]! / sGro;
-  const b0 = w[0]! - bTvl * mTvl - bAge * mAge - bGro * mGro;
+  const b0 = w[0]! - bTvl * mTvl - bAge * mAge;
 
   return {
     intercept: b0,
     log10_tvl: bTvl,
     age_years: bAge,
-    growth_7d: bGro,
+    growth_7d: 0,
     baseRate,
     brierModel,
     brierBase,
@@ -563,8 +559,7 @@ export function fitTokenOddsLogistic(protocols: SnapshotProtocol[], asOf: string
 function predictOdds(p: SnapshotProtocol, asOf: string, coefs: { intercept: number; log10_tvl: number; age_years: number; growth_7d: number }): number {
   const logTvl = Math.log10(Math.max(1, p.tvl_usd));
   const ageYrs = (ageDays(asOf, p.listed_at) ?? 365) / 365;
-  const growth = Math.min(120, Math.max(-60, finite(p.change_7d, 0))) / 100;
-  return sigmoid(coefs.intercept + coefs.log10_tvl * logTvl + coefs.age_years * ageYrs + coefs.growth_7d * growth);
+  return sigmoid(coefs.intercept + coefs.log10_tvl * logTvl + coefs.age_years * ageYrs);
 }
 
 /** Chain gas tier derived from the protocol's primary chain. */
@@ -711,7 +706,7 @@ export function buildFarmSteps(p: SnapshotProtocol, econ: FarmEconomics): string
   const steps = [
     `Wallet isolation & funding: Create a dedicated ${chain} farming wallet and fund $${econ.capital_usd.toLocaleString('en-US')} plus gas buffer. Gas/fees: ${fmtUsd(setupHalf1)}. Time: 10 min. Risk: phishing or bad approvals. Exit: revoke unused allowances immediately.`,
     `Core deposit: ${action} Gas/fees: ${fmtUsd(setupHalf2)} (approval + deposit). Time: ${Math.max(10, setupMin - 10)} min. Risk: contract exploit or depeg. Exit: withdraw if 7d TVL falls >25% or audit alerts fire.`,
-    `Weekly cadence (${econ.hold_weeks} wks): Complete one organic ${chain} interaction weekly (${fmtUsd(econ.weekly_gas_usd)}/wk x ${econ.hold_weeks}). Gas/fees: ${fmtUsd(weeklyTotal)}. Time: ${weeklyMin} min/wk. Risk: sybil rules or dilution. Exit: pause if gas exceeds 15% of EV.`,
+    `Weekly cadence (${econ.hold_weeks} wks): Complete one organic ${chain} interaction weekly (${fmtUsd(econ.weekly_gas_usd)}/wk x ${econ.hold_weeks}). Gas/fees: ${fmtUsd(weeklyTotal)}. Time: ≈${weeklyMin} min/wk. Risk: sybil rules or dilution. Exit: pause if gas exceeds 15% of EV.`,
     `Duration & TVL gate: Hold ${econ.hold_weeks} weeks while tracking DefiLlama TVL and official governance notices; no token is guaranteed. Gas/fees: $0.00. Time: in weekly check. Risk: withdrawal queues. Exit: unwind on token launch or deposit freeze.`,
     `Verify, claim & unwind: Check official ${p.name} docs for any token or points claim, then return principal to cold storage. Gas/fees: ${fmtUsd(claimGas)} (claim + exit tx). Time: ${claimMin} min. Risk: spoofed claim links. Exit: verify contract on explorer first.`,
     `Costed P&L log: Record tx hashes, ${fmtUsd(econ.total_gas_usd)} total gas, and ${econ.total_hours.toFixed(2)}h ($${econ.time_cost_usd.toFixed(2)} @ $${FARM_ASSUMPTIONS.hourly_rate_usd}/h) vs ${econ.verdict} baseline (EV $${econ.expected_gross_usd.toFixed(0)}, net $${econ.net_usd.toFixed(0)}). Gas/fees: $0.00. Time: in step 5. Exit: drop if net/hr < $0.`,
